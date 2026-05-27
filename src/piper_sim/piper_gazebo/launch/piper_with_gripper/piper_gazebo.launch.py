@@ -93,6 +93,22 @@ def generate_launch_description():
         executable='joint8_ctrl.py',
         output='screen'
     )
+    # add new cube logic
+    pkg_gazebo_share = FindPackageShare(package='piper_gazebo').find('piper_gazebo')
+    cube_model_path = os.path.join(pkg_gazebo_share, 'models/cube.urdf')
+
+    spawn_cube_cmd = Node(
+        package='gazebo_ros', 
+        executable='spawn_entity.py',
+        arguments=[
+            '-entity', 'cute_cube',      # Gazebo 里的名称
+            '-file', cube_model_path,       # 方块 URDF 的路径
+            '-x', '0.30',                  # 放在机械臂正前方
+            '-y', '0.0', 
+            '-z', '0.03'
+        ],
+        output='screen'
+    )
 
     ld = LaunchDescription()
 
@@ -102,5 +118,7 @@ def generate_launch_description():
     ld.add_action(start_gazebo_cmd)
     ld.add_action(node_robot_state_publisher)
     ld.add_action(spawn_entity_cmd)
+    #cute cube
+    ld.add_action(spawn_cube_cmd)
 
     return ld

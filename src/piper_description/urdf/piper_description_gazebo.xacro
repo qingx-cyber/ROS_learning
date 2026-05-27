@@ -408,7 +408,8 @@
         xyz="0 0 0"
         rpy="0 0 0" />
       <geometry>
-        <mesh
+      <!--#直接用collision 直接用 mesh，不利于抓取/碰撞计算-->
+        <mesh 
           filename="file://$(find piper_description)/meshes/link7.STL" />
       </geometry>
       <material
@@ -425,6 +426,24 @@
         <mesh
           filename="file://$(find piper_description)/meshes/link7.STL" />
       </geometry>
+      <surface>
+        <friction>
+          <ode>
+            <mu>100</mu>
+            <mu2>100</mu2>
+            <slip1>0.0</slip1>
+            <slip2>0.0</slip2>
+          </ode>
+        </friction>
+        <contact>
+          <ode>
+            <kp>1000000</kp>
+            <kd>100</kd>
+            <max_vel>0.01</max_vel>
+            <min_depth>0.001</min_depth>
+          </ode>
+        </contact>
+      </surface>
     </collision>
   </link>
   <joint
@@ -442,7 +461,7 @@
     <limit
       lower="0"
       upper="0.035"
-      effort="10"
+      effort="80"  
       velocity="1" />
   </joint>
 
@@ -484,6 +503,24 @@
         <mesh
           filename="file://$(find piper_description)/meshes/link8.STL" />
       </geometry>
+      <surface>
+        <friction>
+          <ode>
+            <mu>100</mu>
+            <mu2>100</mu2>
+            <slip1>0.0</slip1>
+            <slip2>0.0</slip2>
+          </ode>
+        </friction>
+        <contact>
+          <ode>
+            <kp>1000000</kp>
+            <kd>100</kd>
+            <max_vel>0.01</max_vel>
+            <min_depth>0.001</min_depth>
+          </ode>
+        </contact>
+      </surface>
     </collision>
   </link>
   <joint
@@ -501,7 +538,7 @@
     <limit
       lower="-0.035"
       upper="0"
-      effort="10"
+      effort="80"
       velocity="1" />
   </joint>
 
@@ -622,6 +659,22 @@
           <state_interface name="velocity"/>
       </joint>
   </ros2_control>
+  <!--给 link7/link8 加 Gazebo friction -->
+  <gazebo reference="link7">
+    <mu1>100.0</mu1>
+    <mu2>100.0</mu2>
+
+    <kp>1000000.0</kp>
+    <kd>100.0</kd>
+  </gazebo>
+
+  <gazebo reference="link8">
+    <mu1>100.0</mu1>
+    <mu2>100.0</mu2>
+
+    <kp>1000000.0</kp>
+    <kd>100.0</kd>
+  </gazebo>
 
 <!-- gazebo -->
   <gazebo>

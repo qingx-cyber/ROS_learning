@@ -17,3 +17,21 @@ oculus_reader
 oculus_reader/oculus_reader
 **/__pycache__/
 .thumbs
+# ROS2 build outputs
+build/
+install/
+log/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# VS Code
+.vscode/
+
+# temporary files
+*.swp
+*.tmp
+
+# system files
+.DS_Store
