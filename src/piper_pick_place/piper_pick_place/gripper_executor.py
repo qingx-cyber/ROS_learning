@@ -5,10 +5,15 @@ from rclpy.duration import Duration as RclpyDuration
 from rclpy.action import ActionClient
 from action_msgs.msg import GoalStatus
 
+
 class GripperExecutor:
     def __init__(self, node: rclpy.node.Node):
         self.node = node
-        self.client = ActionClient(node, FollowJointTrajectory, '/gripper_controller/follow_joint_trajectory')
+        self.client = ActionClient(
+            node,
+            FollowJointTrajectory,
+            '/gripper_controller/follow_joint_trajectory',
+        )
         self.joint_names = ['joint7']
         node.get_logger().info('GripperExecutor: waiting for server...')
         self.client.wait_for_server()
@@ -16,7 +21,9 @@ class GripperExecutor:
 
     def move_to(self, positions, sec=1):
         if len(positions) != len(self.joint_names):
-            self.node.get_logger().error('GripperExecutor: positions length does not match joint_names')
+            self.node.get_logger().error(
+                'GripperExecutor: positions length does not match joint_names'
+            )
             return False
 
         goal = FollowJointTrajectory.Goal()
@@ -50,10 +57,10 @@ class GripperExecutor:
         return True
 
     def open(self):
-        self.move_to([0.035], sec=1)
+        return self.move_to([0.035], sec=1)
 
     def close(self):
-        self.move_to([0.016], sec=1.5)
+        return self.move_to([0.016], sec=1.5)
 
     def all_close(self):
-        self.move_to([0.0], sec=1)
+        return self.move_to([0.0], sec=1)

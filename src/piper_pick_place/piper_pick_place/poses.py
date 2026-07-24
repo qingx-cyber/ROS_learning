@@ -1,39 +1,20 @@
-# 建立“配置层” not right position now
-import math
-HOME = [
-    math.radians(0),
-    math.radians(0),
-    math.radians(0),
-    math.radians(0),
-    math.radians(0),
-    math.radians(0),
-]
+from geometry_msgs.msg import Pose
 
 
-PRE_GRASP = [
-    math.radians(0),
-    math.radians(94),
-    math.radians(-69),
-    math.radians(0),
-    math.radians(70),
-    math.radians(13),
-]
+def _make_pose(x, y, z, qx, qy, qz, qw):
+    pose = Pose()
+    pose.position.x = x
+    pose.position.y = y
+    pose.position.z = z
+    pose.orientation.x = qx
+    pose.orientation.y = qy
+    pose.orientation.z = qz
+    pose.orientation.w = qw
+    return pose
 
 
-GRASP = [
-    math.radians(0),
-    math.radians(101),
-    math.radians(-57),
-    math.radians(0),
-    math.radians(49),
-    math.radians(0),
-]
-
-PLACE = [
-    math.radians(-90),
-    math.radians(95),
-    math.radians(-79),
-    math.radians(0),
-    math.radians(70),
-    math.radians(0),
-]
+HOME_POSE = _make_pose(0.056, 0.0, 0.201, -0.002, 0.725, 0.002, 0.689)
+PRE_GRASP_POSE = _make_pose(0.297, 0.001, 0.218, -0.002, 1.000, 0.003, 0.009)
+LIFT_POSE = _make_pose(0.30, 0.0, 0.25, 0.0, 1.0, 0.0, 0.0)
+GRASP_POSE = _make_pose(0.297, 0.001, 0.16, -0.002, 1.000, 0.003, 0.009)
+PLACE_POSE = _make_pose(0.0, -0.15, 0.20, 0.0, 1.0, 0.0, 0.0)

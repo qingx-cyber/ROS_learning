@@ -5,7 +5,7 @@ package_name = 'piper_pick_place'
 setup(
     name=package_name,
     version='0.0.0',
-    packages=find_packages(exclude=['test']),# 自动查找 Python package， 并在 colcon build 时安装到 install/ 下
+    packages=find_packages(exclude=['test']),
     data_files=[
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
@@ -23,13 +23,16 @@ setup(
         ],
     },
 
-    #可执行节点
+    # Executable nodes
     entry_points={
         'console_scripts': [
-            'task_manager = piper_pick_place.task_manager:main', #注册,ros2 run piper_pick_place task_manager会执行：piper_pick_place/task_manager.py 里面的：main()
+            'task_manager = piper_pick_place.task_manager:main',
             'arm_executor = piper_pick_place.arm_executor:main',
             'test_step1 = piper_pick_place.test_step1:main',
             'main_task = piper_pick_place.main_task:main',
+            'move_to_pose = piper_pick_place.move_to_pose:main',
+            'test_pose = piper_pick_place.test_pose:main',
+            'test_gripper = piper_pick_place.test_gripper:main',
         ],
     },
 )
