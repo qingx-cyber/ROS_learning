@@ -8,6 +8,7 @@
   <license>TODO: License declaration</license>
 
   <exec_depend>action_msgs</exec_depend>
+  <exec_depend>gazebo_model_attachment_plugin_msgs</exec_depend>
   <exec_depend>control_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>moveit_msgs</exec_depend>

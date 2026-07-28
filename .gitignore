@@ -25,6 +25,7 @@ log/
 # Python cache
 __pycache__/
 *.pyc
+.venv/
 
 # VS Code
 .vscode/

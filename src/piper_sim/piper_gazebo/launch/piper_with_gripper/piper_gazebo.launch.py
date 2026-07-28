@@ -22,8 +22,18 @@ def generate_launch_description():
     urdf_model_path = os.path.join(pkg_share, f'urdf/{urdf_name}')
 
     # Start Gazebo server
+    pkg_gazebo_share = FindPackageShare(package='piper_gazebo').find('piper_gazebo')
+    world_path = os.path.join(pkg_gazebo_share, 'worlds/piper_pick_place.world')
     start_gazebo_cmd =  ExecuteProcess(
-        cmd=['gazebo', '--verbose','-s', 'libgazebo_ros_init.so', '-s', 'libgazebo_ros_factory.so'],
+        cmd=[
+            'gazebo',
+            '--verbose',
+            world_path,
+            '-s',
+            'libgazebo_ros_init.so',
+            '-s',
+            'libgazebo_ros_factory.so'
+        ],
         output='screen')
 
 
@@ -94,7 +104,6 @@ def generate_launch_description():
         output='screen'
     )
     # add new cube logic
-    pkg_gazebo_share = FindPackageShare(package='piper_gazebo').find('piper_gazebo')
     cube_model_path = os.path.join(pkg_gazebo_share, 'models/cube.urdf')
 
     spawn_cube_cmd = Node(

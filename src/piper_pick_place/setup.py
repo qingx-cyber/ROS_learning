@@ -33,6 +33,7 @@ setup(
             'move_to_pose = piper_pick_place.move_to_pose:main',
             'test_pose = piper_pick_place.test_pose:main',
             'test_gripper = piper_pick_place.test_gripper:main',
+            'test_grasp_friction = piper_pick_place.test_grasp_friction:main',
         ],
     },
 )

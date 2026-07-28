@@ -4,6 +4,7 @@ import rclpy
 from piper_pick_place.task_manager import TaskManager
 from piper_pick_place.robot_commander import RobotCommander
 from piper_pick_place.gripper_executor import GripperExecutor
+from piper_pick_place.grasp_attach_client import GraspAttachClient
 
 
 def main():
@@ -13,10 +14,12 @@ def main():
 
     task_node = TaskManager(
         robot=robot,
-        gripper=None
+        gripper=None,
+        grasp_attach=None,
     )
 
     task_node.gripper = GripperExecutor(task_node)
+    task_node.grasp_attach = GraspAttachClient(task_node)
 
     try:
         task_node.run_pick_and_place()
@@ -29,4 +32,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-

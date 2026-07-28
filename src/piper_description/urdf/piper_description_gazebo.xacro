@@ -336,6 +336,33 @@
       effort="100"
       velocity="3" />
   </joint>
+  <link name="grasp_attach_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.001" />
+      <inertia
+        ixx="0.000001"
+        ixy="0"
+        ixz="0"
+        iyy="0.000001"
+        iyz="0"
+        izz="0.000001" />
+    </inertial>
+  </link>
+  <joint
+    name="joint6_to_grasp_attach_link"
+    type="fixed">
+    <origin
+      xyz="0 0 0.1358"
+      rpy="1.5708 0 0" />
+    <parent
+      link="link6" />
+    <child
+      link="grasp_attach_link" />
+  </joint>
+  <gazebo reference="joint6_to_grasp_attach_link">
+    <preserveFixedJoint>true</preserveFixedJoint>
+  </gazebo>
   <link
     name="gripper_base">
     <inertial>

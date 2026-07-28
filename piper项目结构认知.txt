@@ -1,0 +1,832 @@
+我会先扫完整个仓库结构和关键元数据，再逐个读源码、launch、config 和文档，最后
+  汇总成一份 Markdown handoff。
+
+• Ran pwd
+  └ /home/besteve/piper_ros
+
+• Explored
+  └ List rg --files
+
+• Ran git log --oneline -8
+    b6b4055 ✨ feat(add new node, add new launch): 增加单独读取机械臂关节反馈数
+    据的节点，增加rviz跟随显示launch
+
+• Ran git status --short
+  └  M src/piper_pick_place/package.xml
+     M src/piper_pick_place/piper_pick_place/arm_executor.py
+    … +6 lines (ctrl + t to view transcript)
+     M src/piper_pick_place/setup.py
+    ?? src/piper_pick_place/piper_pick_place/move_to_pose.py
+
+────────────────────────────────────────────────────────────────────────────────
+
+• 初步看这是 ROS 2 Humble 工作区，原始上游包和本地 piper_pick_place 改动混在一
+  起。接下来我会重点拆清楚“项目基础能力”和“这次自己新增/修改的任务层模块”。
+
+• Explored
+  └ Search *.py in src
+
+• Ran git diff --stat
+  └  src/piper_pick_place/package.xml                   |  9 +++++
+     .../piper_pick_place/arm_executor.py               | 19 ++++++----
+    … +7 lines (ctrl + t to view transcript)
+     src/piper_pick_place/setup.py                      |  7 ++--
+    package.xml
+    … +287 lines (ctrl + t to view transcript)
+         },
+     )
+
+• Explored
+• git diff 显示当前未提交工作主要集中在 piper_pick_place，其中 move_to_pose.py
+  是未跟踪新增文件。现在我会读这些任务层文件的实际实现，再补读控制、MoveIt、仿真
+  和描述包的配置入口。
+
+• Explored
+  └ Read task_manager.py, move_to_pose.py, gripper_executor.py, setup.py,
+
+• 我发现 setup.py 注册了 task_manager、arm_executor 等入口，但 task_manager.py/
+  arm_executor.py/gripper_executor.py 本身没有 main()，这会影响 ros2 run。我会把
+  它记到已知 Bug，而不是修改代码，因为当前请求是交接文档。
+
+• Explored
+  └ Read move_to_pose.py, piper_ctrl_single_node.py, setup.py,
+         piper_ctrl_single_node_new.py, piper_read_slave_joint.py, package.xml
+
+────────────────────────────────────────────────────────────────────────────────
+
+• 底层 piper 包是硬件桥：它直接依赖 piper_sdk 和 CAN 口，负责把 ROS topic/
+  service 转成机械臂 SDK 调用。这里还有一个 piper_ctrl_single_node_new.py 变体没
+  有在 setup.py 注册，而且实现里疑似残留变量名错误，我会在交接里单独标注。
+
+• Explored
+  └ Read piper_ctrl_single_node.py, README.md
+
+    ### src/piper/launch/start_single_piper.launch.py
+    … +277 lines (ctrl + t to view transcript)
+            piper_right_node,
+        ])
+
+• Explored
+  └ Read piper_ctrl_single_node_new.py, README.MD, piper_read_slave_joint.py
+
+────────────────────────────────────────────────────────────────────────────────
+
+• MoveIt README 明确了当前真实机械臂链路：先启动 piper CAN 控制节点，再启动
+  piper_with_gripper_moveit demo.launch.py，MoveIt 的
+  joint_trajectory_controller 通过 remap 把轨迹发到硬件桥。下一步我会核对
+  controller YAML，确认话题名和 action 名。
+
+• Explored
+  └ Read README.MD
+
+• Ran for f in src/piper_moveit/piper_no_gripper_moveit/config/*.yaml src/
+  │ piper_moveit/piper_no_gripper_moveit/config/*.xacro src/piper_moveit/
+  │ piper_no_gripper_moveit/config/*.srdf; do printf '\n### %s\n' "$f"; sed -n
+  │ … +1 lines
+  └
+    ### src/piper_moveit/piper_no_gripper_moveit/config/initial_positions.yaml
+    … +221 lines (ctrl + t to view transcript)
+        <disable_collisions link1="link5" link2="link6" reason="Adjacent"/>
+    </robot>
+
+• Ran for f in src/piper_moveit/piper_with_gripper_moveit/config/*.yaml src/
+  │ piper_moveit/piper_with_gripper_moveit/config/*.xacro src/piper_moveit/
+  │ piper_with_gripper_moveit/config/*.srdf; do printf '\n### %s\n' "$f"; sed
+  │ … +1 lines
+  └
+    ### src/piper_moveit/piper_with_gripper_moveit/config/initial_positions.yaml
+
+• Ran for f in src/piper_moveit/piper_with_gripper_moveit/launch/*.py; do printf
+  │ '\n### %s\n' "$f"; sed -n '1,220p' "$f"; done
+  └
+    ### src/piper_moveit/piper_with_gripper_moveit/launch/demo.launch.py
+    … +191 lines (ctrl + t to view transcript)
+    package_name="piper_with_gripper_moveit").to_moveit_configs()
+        return generate_warehouse_db_launch(moveit_config)
+
+────────────────────────────────────────────────────────────────────────────────
+
+• ros2_control 配置里使用 mock_components/GenericSystem，所以 MoveIt 包本身不是
+  硬件驱动；真实执行依赖 demo.launch.py 的 controller/action 与 piper 节点之间的
+  话题 remap/控制器接口。现在补充仿真包和消息包职责。
+
+• Explored
+  └ Read README.md
+
+• Ran for f in src/piper_msgs/msg/*.msg src/piper_msgs/srv/*.srv src/piper_msgs/
+  │ package.xml src/piper_msgs/CMakeLists.txt; do printf '\n### %s\n' "$f";
+  │ sed -n '1,220p' "$f"; done
+  └
+    ### src/piper_msgs/msg/PiperStatusMsg.msg
+    … +94 lines (ctrl + t to view transcript)
+
+    ament_package()
+
+• Ran for f in src/piper_sim/piper_gazebo/scripts/*.py src/piper_sim/
+  │ piper_mujoco/scripts/*.py; do printf '\n### %s\n' "$f"; sed -n '1,220p'
+  │ "$f"; done
+  └
+    ### src/piper_sim/piper_gazebo/scripts/AC_pre_pos.py
+    … +562 lines (ctrl + t to view transcript)
+    if __name__ == "__main__":
+        main()
+
+• Ran for f in src/piper_sim/piper_gazebo/launch/**/*.py src/piper_sim/
+  │ piper_gazebo/config/*.yaml src/piper_sim/piper_gazebo/package.xml src/
+  │ piper_sim/piper_mujoco/package.xml; do printf '\n### %s\n' "$f"; sed -n
+  │ … +1 lines
+  └
+    ### src/piper_sim/piper_gazebo/launch/piper_no_gripper/
+    … +401 lines (ctrl + t to view transcript)
+      </export>
+    </package>
+
+────────────────────────────────────────────────────────────────────────────────
+
+• 仿真包里也包含若干实验脚本，例如 Gazebo action client、夹爪镜像 joint8 控制、
+  MuJoCo /joint_states 跟随控制。这些不是当前任务主链路，但交接里需要列出，避免
+  Mentor 误以为它们是正式 API。
+
+• Ran for f in src/piper_pick_place/package.xml src/piper_pick_place/setup.cfg
+  │ src/piper_pick_place/test/*.py; do printf '\n### %s\n' "$f"; sed -n
+  │ '1,200p' "$f"; done
+  └
+    ### src/piper_pick_place/package.xml
+    … +111 lines (ctrl + t to view transcript)
+        rc = main(argv=['.', 'test'])
+        assert rc == 0, 'Found code style errors / warnings'
+
+• Ran for f in src/piper_description/package.xml src/piper_description/
+  │ CMakeLists.txt src/piper_description/launch/**/*.py; do printf '\n###
+  │ %s\n' "$f"; sed -n '1,220p' "$f"; done
+  └
+    ### src/piper_description/package.xml
+    … +463 lines (ctrl + t to view transcript)
+            rviz_node
+        ])
+
+• Ran for f in can_activate.sh can_config.sh can_muti_activate.sh
+  │ find_all_can_port.sh requirements.txt; do printf '\n### %s\n' "$f"; sed -n
+  │ '1,220p' "$f"; done
+  └
+    ### can_activate.sh
+    … +583 lines (ctrl + t to view transcript)
+    mujoco-py==2.1.2.14
+    python_version >= "3.10"
+
+• Ran for f in src/piper_moveit/piper_with_gripper_moveit/package.xml src/
+  │ piper_moveit/piper_with_gripper_moveit/CMakeLists.txt src/piper_moveit/
+  │ piper_no_gripper_moveit/package.xml src/piper_moveit/
+  │ … +3 lines
+  └
+    ### src/piper_moveit/piper_with_gripper_moveit/package.xml
+    … +165 lines (ctrl + t to view transcript)
+
+    ament_package()
+
+────────────────────────────────────────────────────────────────────────────────
+
+• 我已经覆盖了 README、package 元数据、launch、controller YAML、URDF/Xacro 入
+  口、消息定义和所有 Python 脚本。最后核对 Git 分支、未跟踪文件和最近提交，用这
+  些信息形成交接文档。
+  └ ## my_pick_place_dev...origin/my_pick_place_dev
+     M src/piper_pick_place/package.xml
+    … +7 lines (ctrl + t to view transcript)
+     M src/piper_pick_place/setup.py
+    ?? src/piper_pick_place/piper_pick_place/move_to_pose.py
+
+    … +5 lines (ctrl + t to view transcript)
+    M    src/piper_pick_place/piper_pick_place/test_step1.py
+    M    src/piper_pick_place/setup.py
+
+    List .
+
+────────────────────────────────────────────────────────────────────────────────
+
+• 还有一点：src/piper_pick_place/config 和 launch 目录存在但当前没有文件，说明任
+  务层还没有标准 launch/config 封装。交接里会把这列为 Pending/Technical Debt，而
+  不是遗漏。
+
+• Explored
+  └ List piper_pick_place
+    List config
+
+• Ran git diff --check
+  └ (no output)
+
+• Explored
+  └ List config
+
+────────────────────────────────────────────────────────────────────────────────
+
+• # Project Handoff: piper_ros
+
+  ## 1. Goal
+
+  本项目目标是在 ROS 2 Humble 下控制 AgileX Piper 机械臂，覆盖三层能力：
+
+  Piper 机械臂项目
+  ├── 实机控制
+  │   ├── CAN 设备发现/激活
+  │   ├── piper_sdk 硬件桥接
+  │   └── JointState / Pose / Enable 控制接口
+  ├── MoveIt 规划
+  │   ├── 有夹爪 MoveIt 配置
+  │   ├── 无夹爪 MoveIt 配置
+  │   └── RViz 交互式规划与执行
+  └── Pick & Place 任务层
+      ├── 固定关节位姿序列
+      ├── arm/gripper FollowJointTrajectory action client
+      └── 直接调用 MoveIt action 的 pose planning client
+
+  为什么存在：上游 piper_ros 提供底层硬件桥、模型、MoveIt、仿真能力；当前分支主
+  要在其上增加 piper_pick_place，用于把“手动 MoveIt 控制”推进到“可编程抓取放置任
+  务”。
+
+  ## 2. Stage
+
+  当前阶段：集成原型 / 实验验证阶段。
+
+  已具备：
+
+  - ROS 2 workspace 可组织多个包。
+  - Piper 实机 CAN 控制节点已存在。
+  - MoveIt 配置已存在。
+  - Gazebo/MuJoCo 仿真入口已存在。
+  - piper_pick_place 已开始实现任务层。
+
+  尚未达到：
+
+  - 稳定产品化任务执行。
+  - 统一 launch 启动。
+  - 完整测试闭环。
+  - 真实机械臂 pick/place 标定完成。
+  - MoveIt pose planning 与关节序列任务层尚未统一。
+
+  ## 3. Architecture
+
+  flowchart TD
+      User[User / Mentor / Operator]
+
+      subgraph Task["Task Layer: piper_pick_place"]
+          TM[TaskManager<br/>fixed joint sequence]
+          MG[PiperMoveGroupClient<br/>pose planning via MoveIt actions]
+          RC[RobotCommander<br/>wrapper around MoveGroup client]
+          Poses[poses.py<br/>HOME/PRE_GRASP/GRASP/PLACE]
+      end
+
+      subgraph MoveIt["MoveIt Layer"]
+          RViz[RViz MotionPlanning]
+          MoveGroup[move_group<br/>/move_action]
+          Exec[/execute_trajectory/]
+          MCfg[moveit_controllers.yaml<br/>arm_controller/gripper_controller]
+      end
+
+      subgraph Controllers["Controller Layer"]
+          ArmAction[/arm_controller/follow_joint_trajectory/]
+          GripAction[/gripper_controller/follow_joint_trajectory/]
+          JTC[joint_trajectory_controller]
+      end
+
+      subgraph RobotBridge["Robot Bridge: piper"]
+          PiperNode[piper_single_ctrl]
+          Topics[/joint_states or joint_ctrl_single<br/>pos_cmd<br/>enable_srv/]
+          SDK[piper_sdk C_PiperInterface]
+          CAN[CAN can0/can_arm*]
+      end
+
+      subgraph ModelSim["Model / Simulation"]
+          Desc[piper_description<br/>URDF/Xacro/Mesh/RViz]
+          Gazebo[piper_gazebo]
+          Mujoco[piper_mujoco]
+      end
+
+      User --> TM
+      User --> RViz
+      TM --> ArmAction
+      TM --> GripAction
+      RC --> MG
+      MG --> MoveGroup
+      MG --> Exec
+      RViz --> MoveGroup
+      MoveGroup --> MCfg
+      MCfg --> ArmAction
+      MCfg --> GripAction
+      ArmAction --> JTC
+      GripAction --> JTC
+      JTC --> Topics
+      Topics --> PiperNode
+      PiperNode --> SDK
+      SDK --> CAN
+      CAN --> Robot[Physical Piper Robot]
+      Desc --> MoveIt
+      Desc --> Gazebo
+      Desc --> Mujoco
+
+  ## 4. Workspace Directory Structure
+
+  /home/besteve/piper_ros
+  ├── README.MD / README(EN).MD
+  ├── requirements.txt
+  ├── can_activate.sh
+  ├── can_config.sh
+  ├── can_muti_activate.sh
+  ├── find_all_can_port.sh
+  ├── asserts/pictures/
+  ├── src/
+  │   ├── piper/                         # 实机 CAN 控制桥
+  │   ├── piper_description/             # URDF/Xacro/Mesh/RViz/MuJoCo model
+  │   ├── piper_msgs/                    # 自定义 msg/srv
+  │   ├── piper_moveit/
+  │   │   ├── piper_with_gripper_moveit/ # 有夹爪 MoveIt 配置
+  │   │   └── piper_no_gripper_moveit/   # 无夹爪 MoveIt 配置
+  │   ├── piper_sim/
+  │   │   ├── piper_gazebo/              # Gazebo 仿真
+  │   │   └── piper_mujoco/              # MuJoCo 仿真
+  │   ├── piper_humble/                  # 空/占位 ament_cmake 包
+  │   └── piper_pick_place/              # 当前自研任务层
+  ├── build/                             # colcon 生成目录
+  ├── install/                           # colcon 生成目录
+  └── log/                               # colcon build/test 日志
+
+  ## 5. Package Responsibilities
+
+  src/piper
+  ├── 职责: 实机硬件桥
+  ├── 为什么存在: ROS 2 与 piper_sdk/CAN 之间需要适配层
+  └── 输出/输入:
+      ├── 发布 joint_states、arm_status、end_pose
+      ├── 订阅 joint_ctrl_single / pos_cmd / enable_flag
+      └── 提供 enable_srv
+
+  src/piper_description
+  ├── 职责: 机器人模型资源
+  ├── 为什么存在: MoveIt、RViz、Gazebo、MuJoCo 都需要一致的几何/关节模型
+  └── 内容: URDF、Xacro、STL meshes、RViz config、MuJoCo XML
+
+  src/piper_msgs
+  ├── 职责: 自定义接口
+  ├── 为什么存在: Piper 状态、末端控制、使能服务不是标准 ROS 消息能完整表达
+  └── 接口: PiperStatusMsg.msg、PosCmd.msg、Enable.srv
+
+  src/piper_moveit/piper_with_gripper_moveit
+  ├── 职责: 有夹爪 MoveIt 配置
+  ├── 为什么存在: arm + gripper 两个 planning group/controller
+  └── 重点: group arm, group gripper, arm_controller, gripper_controller
+
+  src/piper_moveit/piper_no_gripper_moveit
+  ├── 职责: 无夹爪 MoveIt 配置
+  ├── 为什么存在: 无夹爪模型的关节组、碰撞矩阵、controller 配置不同
+  └── 重点: 只有 arm group/controller
+
+  src/piper_sim/piper_gazebo
+  ├── 职责: Gazebo 仿真与简单 action demo
+  ├── 为什么存在: 不接实机时验证 controller / MoveIt / 任务序列
+  └── 特点: 有夹爪版本会 spawn cube，并用 joint8_ctrl 镜像 joint7
+
+  src/piper_sim/piper_mujoco
+  ├── 职责: MuJoCo 关节跟随仿真
+  ├── 为什么存在: 提供另一套轻量动力学仿真入口
+  └── 输入: /joint_states
+
+  src/piper_pick_place
+  ├── 职责: 当前分支新增的抓取放置任务层
+  ├── 为什么存在: 把 MoveIt/controller 能力封装成可编程 pick & place 流程
+  └── 当前状态: 原型，未完成 launch/config/测试闭环
+
+  src/piper_humble
+  └── 职责: 空的 ament_cmake 占位/聚合包，目前无实际逻辑
+
+  ## 6. Python / C++ File Responsibilities
+
+  当前 workspace 未发现 C++ 源文件；主要是 Python。
+
+  src/piper/piper/
+  ├── piper_ctrl_single_node.py
+  │   ├── 职责: 主实机控制节点 piper_single_ctrl
+  │   ├── 为什么存在: 把 JointState/PosCmd/Enable 转换成 piper_sdk CAN 控制
+  │   └── 关键: auto_enable、joint_ctrl_single、pos_cmd、enable_srv、
+  joint_states_feedback
+  ├── piper_read_slave_joint.py
+  │   ├── 职责: 只读取机械臂关节状态并发布 /joint_states
+  │   ├── 为什么存在: RViz 跟随显示不应一定启用控制链
+  │   └── 关键: 有夹爪时发布 joint1-6、gripper、joint7、joint8
+  └── piper_ctrl_single_node_new.py
+      ├── 职责: 新版/实验版实机控制节点
+      ├── 为什么存在: 试图重命名 topic 为 *_cmd / *_feedback
+      └── 状态: 未在 setup.py 注册，且存在变量名错误风险
+
+  src/piper_pick_place/piper_pick_place/
+  ├── arm_executor.py
+  │   ├── 职责: 向 /arm_controller/follow_joint_trajectory 发送 6 轴关节轨迹
+  │   └── 为什么存在: 固定位姿 pick/place 不一定需要 MoveIt pose planning
+  ├── gripper_executor.py
+  │   ├── 职责: 向 /gripper_controller/follow_joint_trajectory 发送夹爪轨迹
+  │   └── 为什么存在: 把 open/close/all_close 变成任务步骤
+  ├── task_manager.py
+  │   ├── 职责: 串行执行 HOME → PRE_GRASP → GRASP → PLACE 流程
+  │   └── 为什么存在: 当前最直接的 pick & place orchestration
+  ├── poses.py
+  │   ├── 职责: 保存 HOME、PRE_GRASP、GRASP、PLACE 关节角配置
+  │   └── 为什么存在: 把任务点从执行逻辑中分离，便于后续标定
+  ├── main_task.py
+  │   ├── 职责: 初始化 rclpy 并运行 TaskManager.run_pick_and_place()
+  │   └── 为什么存在: 作为 main_task console entrypoint
+  ├── move_to_pose.py
+  │   ├── 职责: 直接调用 MoveIt /move_action 和 /execute_trajectory 做 pose
+  plan/execute
+  │   ├── 为什么存在: ROS 2 Humble 下没有 ROS 1 风格 moveit_commander，因此改用
+  action API
+  │   └── 状态: 新增未跟踪文件
+  ├── robot_commander.py
+  │   ├── 职责: PiperMoveGroupClient 的薄封装，提供 move_to_pose(pose)
+  │   └── 为什么存在: 保留更高层“机器人指挥器”抽象，替代不可用的
+  moveit_commander
+  ├── test_step1.py
+  │   ├── 职责: 手写 pose target 测试入口
+  │   └── 为什么存在: 单步验证 MoveIt pose planning/action 链路
+  └── __init__.py
+      └── 职责: Python package 标识
+
+  src/piper_sim/piper_gazebo/scripts/
+  ├── AC_pre_pos.py              # 多点 arm_controller action 测试
+  ├── eveCtl_arm.py              # 单点 arm_controller action 测试
+  ├── statusBot.py               # Gazebo pick/place demo 序列
+  ├── joint8_ctrl.py             # 根据 joint7 镜像控制 joint8
+  └── RobotCommander.py          # 早期 MoveGroup action 实验脚本，未形成完整约
+  束目标
+
+  src/piper_sim/piper_mujoco/scripts/
+  ├── piper_mujoco_ctrl.py            # 有夹爪 MuJoCo 模型跟随 /joint_states
+  └── piper_no_gripper_mujoco_ctrl.py # 无夹爪 MuJoCo 模型跟随 /joint_states
+
+  src/piper_description/launch/
+  ├── piper_with_gripper/display_xacro.launch.py
+  ├── piper_with_gripper/display_urdf.launch.py
+  ├── piper_with_gripper/display_urdf_follow.launch.py
+  ├── piper_no_gripper/display_no_gripper_xacro.launch.py
+  ├── piper_no_gripper/display_no_gripper_urdf.launch.py
+  ├── piper_no_gripper/display_no_gripper_urdf_follow.launch.py
+  └── piper_with_teach/display_with_teach_urdf.launch.py
+
+  这些 launch 文件职责一致：启动 robot_state_publisher、可选
+  joint_state_publisher(_gui)、RViz。为什么存在：分别服务有夹爪、无夹爪、示教
+  器、跟随显示等模型查看场景。
+
+  src/piper/launch/
+  ├── start_single_piper.launch.py
+  │   └── 单臂实机控制，不启动 RViz
+  ├── start_single_piper_rviz.launch.py
+  │   └── 单臂实机控制 + RViz/model display
+  └── start_two_piper.launch.py
+      └── 双臂控制，左右 topic remap
+
+  src/piper_moveit/*/launch/
+  ├── demo.launch.py
+  ├── move_group.launch.py
+  ├── moveit_rviz.launch.py
+  ├── piper_moveit.launch.py
+  ├── rsp.launch.py
+  ├── setup_assistant.launch.py
+  ├── spawn_controllers.launch.py
+  ├── static_virtual_joint_tfs.launch.py
+  └── warehouse_db.launch.py
+
+  这些是 MoveIt Setup Assistant 生成/改造的 launch。为什么存在：拆分 MoveIt 的
+  robot_state_publisher、move_group、RViz、controller、warehouse 等启动职责。
+
+  ## 7. Current Control Chain: MoveIt → Controller → Robot
+
+  ### 实机常用链路
+
+  1. 激活 CAN
+     bash can_activate.sh can0 1000000
+
+  2. 启动硬件桥
+     ros2 launch piper start_single_piper.launch.py gripper_val_mutiple:=2
+
+  3. 启动 MoveIt
+     ros2 launch piper_with_gripper_moveit demo.launch.py
+
+  4. 控制流
+     RViz / piper_pick_place
+     → MoveIt move_group
+     → arm_controller / gripper_controller FollowJointTrajectory
+     → /joint_states 或 joint_ctrl_single remap
+     → piper_single_ctrl
+     → piper_sdk
+     → CAN
+     → Piper Robot
+
+  ### piper_pick_place 当前两条路线
+
+  A. 关节序列路线
+  TaskManager
+  → ArmExecutor / GripperExecutor
+  → /arm_controller/follow_joint_trajectory
+  → /gripper_controller/follow_joint_trajectory
+
+  存在原因：简单、可控、适合先用固定点验证抓取流程。
+
+  B. MoveIt pose route
+  RobotCommander / PiperMoveGroupClient
+  → /move_action plan_only
+  → /execute_trajectory
+  → MoveIt trajectory execution
+
+  存在原因：后续需要从“写死关节角”升级到“给末端 pose 自动规划”。
+
+  ## 8. Completed
+
+  Completed
+  ├── 上游基础
+  │   ├── Piper 实机 ROS 2 控制节点
+  │   ├── CAN 激活/发现脚本
+  │   ├── Piper URDF/Xacro/mesh/RViz model
+  │   ├── Piper custom msg/srv
+  │   ├── 有/无夹爪 MoveIt config
+  │   ├── Gazebo 仿真入口
+  │   └── MuJoCo 仿真入口
+  └── 当前分支新增/修改
+      ├── 新增 piper_pick_place package
+      ├── 实现 ArmExecutor
+      ├── 实现 GripperExecutor
+      ├── 实现固定点 TaskManager
+      ├── 添加 HOME/PRE_GRASP/GRASP/PLACE 配置
+      ├── 用 MoveIt action 替代不可用的 moveit_commander
+      ├── 新增 move_to_pose CLI
+      ├── 更新 package.xml runtime dependencies
+      └── 注册 move_to_pose console entrypoint
+
+  ## 9. Pending
+
+  Pending
+  ├── piper_pick_place/launch 为空
+  │   └── 需要统一启动 MoveIt + controller + task node
+  ├── piper_pick_place/config 为空
+  │   └── 需要把硬编码位姿、速度、容差、topic 名移出代码
+  ├── 固定抓取点未标定
+  │   └── poses.py 注释明确写了 "not right position now"
+  ├── MoveIt pose planning 未接入 TaskManager 主流程
+  ├── 缺少碰撞物体/抓取物建模闭环
+  ├── 缺少真实夹爪开合宽度和力矩标定
+  ├── 缺少自动化集成测试
+  ├── 缺少安全策略
+  │   ├── workspace limits
+  │   ├── emergency stop handling
+  │   └── failed action recovery
+  └── 缺少 Mentor 可一键复现实验步骤文档
+
+  ## 10. Known Bugs
+
+  Known Bugs
+  ├── src/piper_pick_place/setup.py
+  │   ├── 注册了 task_manager = piper_pick_place.task_manager:main
+  │   ├── 注册了 arm_executor = piper_pick_place.arm_executor:main
+  │   └── 但 task_manager.py / arm_executor.py 没有 main()
+  ├── gripper_executor.py
+  │   └── wait_for_server() 无 timeout，controller 不存在时可能永久卡住
+  ├── piper_ctrl_single_node_new.py
+  │   ├── 未在 setup.py 注册
+  │   └── PublishArmCtrlAndGripper 中使用 self.joint_ctrl /
+  self.joint_ctrl_pub，但类里定义的是 joint_states_ctrl / joint_states_ctrl_pub
+  ├── start_two_piper.launch.py
+  │   └── 参数名拼写为 girpper_exist，并传给节点；节点实际声明 gripper_exist，可
+  能导致参数不生效
+  ├── piper_pick_place/poses.py
+  │   └── 位姿标注为 not right position now，存在撞机/抓不到风险
+  ├── piper_sim/piper_gazebo/scripts/RobotCommander.py
+  │   └── 构造 MoveGroup goal 不完整，像实验残留，不应作为正式控制入口
+  └── src/piper_pick_place/piper_pick_place/__pycache__ 已进入工作区目录
+      └── 应加入 .gitignore 或清理，避免污染提交
+
+  ## 11. Technical Debt
+
+  Technical Debt
+  ├── 硬编码
+  │   ├── topic/action 名硬编码
+  │   ├── joint_names 硬编码
+  │   ├── gripper open/close 数值硬编码
+  │   └── MoveIt group/frame/end_effector_link 硬编码
+  ├── 包元数据
+  │   ├── 多个 package.xml 仍是 TODO description/license
+  │   └── piper_pick_place 缺少完整维护信息
+  ├── 接口层
+  │   ├── 关节序列控制和 MoveIt pose 控制是两套独立路径
+  │   └── 缺少统一 Robot API
+  ├── 测试
+  │   ├── 只有模板 lint tests
+  │   ├── 无 mock action server 测试
+  │   └── 无 launch test
+  ├── 仿真脚本
+  │   ├── 多个 demo/实验脚本混在 scripts
+  │   └── 缺少 README 标注哪些是正式入口
+  └── 安全
+      ├── 未统一检查 action result 后是否中断后续任务
+      ├── 无碰撞/夹爪状态验证
+      └── 无恢复策略
+
+  ## 12. Current Git Status
+
+  Branch: my_pick_place_dev
+  Tracking: origin/my_pick_place_dev
+
+  Modified:
+    src/piper_pick_place/package.xml
+    src/piper_pick_place/piper_pick_place/arm_executor.py
+    src/piper_pick_place/piper_pick_place/gripper_executor.py
+    src/piper_pick_place/piper_pick_place/main_task.py
+    src/piper_pick_place/piper_pick_place/poses.py
+    src/piper_pick_place/piper_pick_place/robot_commander.py
+    src/piper_pick_place/piper_pick_place/task_manager.py
+    src/piper_pick_place/piper_pick_place/test_step1.py
+    src/piper_pick_place/setup.py
+
+  Untracked:
+    src/piper_pick_place/piper_pick_place/move_to_pose.py
+
+  git diff --check 当前无 whitespace error。
+
+  ## 13. Recent Changes
+
+  最近提交历史顶部：
+
+  fcc260f Initial commit
+  017ffef Merge pull request #42 from kehuanjack/humble
+  4216a3b fix(piper_description): link7/link8 inertia iyy fix
+  4de4f69 feat(urdf): link5/link6 mass update
+  857286c feat(piper_description_with_teach): teach model mass/inertia update
+
+  当前未提交修改重点：
+
+  piper_pick_place
+  ├── package.xml 增加 action_msgs/control_msgs/geometry_msgs/moveit_msgs/
+  shape_msgs/tf2_ros/trajectory_msgs/rclpy 依赖
+  ├── setup.py 增加 move_to_pose entrypoint，并整理注释
+  ├── robot_commander.py 从 moveit_commander 改为继承 PiperMoveGroupClient
+  ├── 新增 move_to_pose.py，通过 MoveIt action 做 pose planning/execution
+  ├── arm_executor.py / gripper_executor.py 改进 action result 检查
+  └── task_manager.py / poses.py / test_step1.py 做格式和小幅调整
+
+  ## 14. Next Steps
+
+  Next Steps
+  ├── 1. 先修 piper_pick_place entrypoints
+  │   ├── 给 task_manager.py 增加 main()
+  │   ├── 删除或补齐 arm_executor/gripper_executor console entry
+  │   └── 确保 ros2 run piper_pick_place main_task 可用
+  ├── 2. 添加 launch
+  │   ├── pick_place.launch.py
+  │   ├── 参数化 use_sim_time、controller names、plan_only
+  │   └── 明确实机和仿真两套启动方式
+  ├── 3. 把 poses.py 迁移到 YAML
+  │   └── 支持 Mentor 现场改点而不用改代码
+  ├── 4. 明确主路线
+  │   ├── 若短期目标是演示抓放：继续固定关节序列
+  │   └── 若目标是泛化抓取：把 TaskManager 切到 MoveIt pose route
+  ├── 5. 做安全闭环
+  │   ├── 每步检查 action result
+  │   ├── 失败立即停止后续动作
+  │   ├── 加 workspace limit
+  │   └── 加 emergency stop 操作说明
+  └── 6. 加最小测试
+      ├── mock FollowJointTrajectory action server
+      ├── move_to_pose 参数解析测试
+      └── colcon test / lint 固化
+
+  ## 15. Mentor Should Focus On
+
+  Mentor 重点关注
+  ├── 控制链真实性
+  │   └── MoveIt demo 的 controller 是否实际驱动 piper_single_ctrl，而不是只驱动
+  fake system
+  ├── 安全边界
+  │   ├── 当前 poses.py 未标定
+  │   ├── 真实机械臂执行前必须低速、空载、手边急停
+  │   └── gripper 宽度/力矩需要实测
+  ├── MoveIt API 方向
+  │   └── 当前已放弃 moveit_commander，改用 MoveGroup/ExecuteTrajectory action，
+  这是 ROS 2 下合理方向
+  ├── package hygiene
+  │   ├── 修 setup.py entrypoint
+  │   ├── 清理 __pycache__
+  │   └── 完成 package.xml license/description
+  ├── 任务抽象
+  │   └── 建议统一 RobotCommander，使 joint sequence 和 pose planning 不再割裂
+  └── 仿真到实机一致性
+      ├── Gazebo controller 名与 MoveIt controller 名一致
+      ├── joint7/joint8 夹爪建模一致
+      └── /joint_states remap 不应产生控制/反馈混淆
+
+  验证说明：我阅读了 workspace 的 README、package.xml、setup.py、launch、
+  config、URDF/Xacro 入口、消息定义和所有 Python 文件；没有修改文件，也没有运行
+  硬件/仿真测试。
+  
+  系统配置曾-------------------------------------------------------------------------------------
+  源码目录：src/piper_moveit/piper_with_gripper_moveit/config
+
+  当前 7 个 YAML：
+
+   YAML                什么时候加载                     哪个 launch 加载                  删除后结果
+  ━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   initial_position    生成 robot_description 时，      所有调用                          xacro 解析失败，
+   s.yaml              piper.urdf.xacro 调              MoveItConfigsBuilder(...).to_m    robot_description 生成失败，相
+                       piper.ros2_control.xacro 读取    oveit_configs() 的 launch；主     关 launch 启动失败
+                                                        要是 demo.launch.py、
+                                                        piper_moveit.launch.py、
+                                                        rsp.launch.py、
+                                                        move_group.launch.py 等
+  ──────────────────  ───────────────────────────────  ────────────────────────────────  ────────────────────────────────
+   kinematics.yaml     to_moveit_configs() 构建         所有上述 MoveIt launch；          缺文件会启动失败；IK 参数丢
+                       robot_description_kinematics     piper_moveit.launch.py 还明确     失，规划/交互会受影响
+                       时                               传给 RViz
+  ──────────────────  ───────────────────────────────  ────────────────────────────────  ────────────────────────────────
+   joint_limits.yam    to_moveit_configs() 构建         所有上述 MoveIt launch；标准      缺文件会启动失败；速度/加速度
+   l                   robot_description_planning 时    moveit_rviz.launch.py 会传给      缩放和关节限制覆盖丢失
+                                                        RViz，move_group.launch.py 会
+                                                        传给 move_group
+  ──────────────────  ───────────────────────────────  ────────────────────────────────  ────────────────────────────────
+   moveit_controlle    to_moveit_configs() 构建         demo.launch.py、                  MoveIt 不知道用哪些
+   rs.yaml             trajectory_execution 时自动选    move_group.launch.py、            FollowJointTrajectory action；
+                       择；因为同时有                   piper_moveit.launch.py、          Plan & Execute / controller
+                       ros2_controllers.yaml，规则会    spawn_controllers.launch.py；     spawn 失败或找不到 controller
+                       优先选                           另有 src/piper_sim/.../
+                       moveit_controllers.yaml          run_commander.launch.py 显式指
+                                                        定它
+  ──────────────────  ───────────────────────────────  ────────────────────────────────  ────────────────────────────────
+   ros2_controllers    只在标准                         demo.launch.py 间接加载；         demo.launch.py 的 fake
+   .yaml               generate_demo_launch() 启动      piper_moveit.launch.py 不加载     ros2_control/
+                       ros2_control_node 时作为         它                                controller_manager 启不起来；
+                       ros2_control 参数加载                                              但 Gazebo 后运行的
+                                                                                          piper_moveit.launch.py 基本不
+                                                                                          受影响
+  ──────────────────  ───────────────────────────────  ────────────────────────────────  ────────────────────────────────
+   sensors_3d.yaml     to_moveit_configs() 发现文件     所有上述 MoveIt launch 会读       删除不会导致 builder 报错；不
+                       存在且 sensors 非空时加载为      入；实际主要给 move_group 的占    会加载 3D obstacle sensor，
+                       3D sensor 参数                   据地图/Planning Scene Monitor     Planning Scene 没有深度图更新
+                                                        用
+  ──────────────────  ───────────────────────────────  ────────────────────────────────  ────────────────────────────────
+   pilz_cartesian_l    当前默认 pipelines 包含          所有上述 MoveIt launch 间接加     缺文件会启动失败；Pilz 笛卡尔
+   imits.yaml          pilz_industrial_motion_planne    载                                规划限制参数缺失
+                       r，所以 to_moveit_configs()
+                       会加载
+
+  实际入口关系：
+
+  - demo.launch.py：加载全部标准 MoveIt 配置，并额外加载 ros2_controllers.yaml 启动 fake ros2_control_node。
+  - piper_moveit.launch.py：加载全部标准 MoveIt 配置，启动 move_group + RViz；不启动 ros2_control_node，所以不使用
+    ros2_controllers.yaml。
+
+  - move_group.launch.py：加载全部标准 MoveIt 配置给 move_group。
+  - moveit_rviz.launch.py：加载全部标准配置，但 RViz 实际只拿 planning pipelines、kinematics、joint limits。
+  - rsp.launch.py：构建时会读全部标准配置，但节点实际只用 robot_description，也就是会牵连 initial_positions.yaml。
+  - spawn_controllers.launch.py：构建时会读全部标准配置，实际使用 moveit_controllers.yaml 里的 controller names。
+  - static_virtual_joint_tfs.launch.py、warehouse_db.launch.py、setup_assistant.launch.py：代码也调用
+    to_moveit_configs()，所以会读这些 YAML；但自身实际业务基本不依赖大多数 YAML。
+
+  当前实际没有用 / 基本无效：
+
+  - ros2_controllers.yaml：在推荐的 Gazebo 控制路径 piper_moveit.launch.py 中不用；只对 demo.launch.py 的 fake
+    ros2_control 有用。
+
+  - sensors_3d.yaml：会被加载，但当前 topic 是 /head_mount_kinect/depth_registered/image_raw，不是 RealSense；如果没有这
+    个 Kinect topic，Planning Scene 实际收不到深度障碍物。
+
+  - pilz_cartesian_limits.yaml：会被加载，但只有选择 Pilz pipeline 时才真正影响规划。
+  - demo.launch.py 里定义的 joint_state_publisher 节点没有加入 LaunchDescription，实际不启动。
+
+  以后 RealSense / Planning Scene 必须改：
+
+  - 必改 sensors_3d.yaml：把 image_topic 改成 RealSense 深度图 topic，例如 /camera/camera/depth/image_rect_raw 或你的实际
+    topic；必要时改 queue_size、裁剪距离、padding。
+
+  - 可能要改 piper_moveit.launch.py：现在 publish_planning_scene、publish_geometry_updates、publish_state_updates、
+    publish_transforms_updates 已开启；如果要稳定使用 RealSense 障碍物，还需要确保 move_group 拿到 sensors_3d.yaml 参数和
+    octomap 相关参数。
+
+  - 可能要新增/调整 octomap 参数：当前 config 没有单独的 octomap YAML；后续可能需要配置 octomap_frame、
+    octomap_resolution、max_range 等。
+
+  - 如果 RealSense 安装到机器人或世界坐标系，必须保证 TF 正确；这通常不在这些 YAML 里，而在相机 launch / static TF / URDF
+    里处理。
+
+                    URDF/Xacro
+                        |
+                        v
+                 robot_description
+                        |
+        +---------------+---------------+
+        |                               |
+        v                               v
+   MoveIt Configuration          ros2_control
+        |                               |
+        v                               v
+ Planning Pipeline               Controller
+        |                               |
+        v                               v
+ RobotTrajectory              FollowJointTrajectory
+        |                               |
+        +---------------+---------------+
+                        |
+                        v
+                 Piper Hardware
